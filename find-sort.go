@@ -33,6 +33,11 @@ var (
 )
 
 func init() {
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, "Usage: %s [options] <dir> [<dir> ...]\n\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Options:\n")
+		flag.PrintDefaults()
+	}
 	flag.StringVar(&sortBy, "sort", "mtime", "Sort key: name, size, mtime, path")
 	flag.StringVar(&sortOrder, "order", "asc", "Sort order: asc, desc")
 	flag.StringVar(&typeFilter, "type", "all", "Entry type: file, dir, all")
