@@ -23,13 +23,14 @@ type FileInfo struct {
 
 // Flags for command-line options
 var (
-	sortBy       string
-	sortOrder    string
-	typeFilter   string
-	recursive    bool
-	ignoreDot    bool
-	readableSize bool
-	outputStyle  string
+	sortBy      string
+	sortOrder   string
+	typeFilter  string
+	depth       int
+	ignoreDot   bool
+	sizeFormat  string
+	outputStyle string
+	longFormat  bool
 )
 
 func init() {
@@ -41,14 +42,21 @@ func init() {
 	flag.StringVar(&sortBy, "sort", "mtime", "Sort key: name, size, mtime, path")
 	flag.StringVar(&sortOrder, "order", "asc", "Sort order: asc, desc")
 	flag.StringVar(&typeFilter, "type", "all", "Entry type: file, dir, all")
-	flag.BoolVar(&recursive, "r", false, "Recurse into subdirectories")
+	flag.IntVar(&depth, "depth", -1, "Maximum recursion depth (-1 for unlimited, 0 for non-recursive)")
 	flag.BoolVar(&ignoreDot, "ignore-dot", true, "Ignore entries starting with .")
-	flag.BoolVar(&readableSize, "readable-size", false, "Display sizes in human-readable format (KB, MB, GB)")
-	flag.StringVar(&outputStyle, "output", "path", "Output style: path, detailed, size")
+	flag.StringVar(&sizeFormat, "size", "human", "Size format: human, integer")
+	flag.StringVar(&outputStyle, "output", "path", "Output style: path, long, size")
+	flag.BoolVar(&longFormat, "l", false, "Use long output format (equivalent to --output=long)")
+	flag.BoolVar(&longFormat, "long", false, "Use long output format (equivalent to --output=long)")
 }
 
 func main() {
 	flag.Parse()
+
+	// If -l or --long is specified, set output style to long
+	if longFormat {
+		outputStyle = "long"
+	}
 
 	dirs := flag.Args()
 	if len(dirs) == 0 {
@@ -79,7 +87,7 @@ func main() {
 func walkDir(root string) ([]FileInfo, error) {
 	var files []FileInfo
 
-	if !recursive {
+	if depth == 0 {
 		// Non-recursive: only list immediate children
 		entries, err := os.ReadDir(root)
 		if err != nil {
@@ -119,7 +127,7 @@ func walkDir(root string) ([]FileInfo, error) {
 			})
 		}
 	} else {
-		// Recursive: walk entire tree
+		// Recursive: walk tree with optional depth limit
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -127,6 +135,21 @@ func walkDir(root string) ([]FileInfo, error) {
 
 			// Skip the root directory itself
 			if path == root {
+				return nil
+			}
+
+			// Calculate current depth relative to root
+			relPath, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			currentDepth := len(strings.Split(relPath, string(filepath.Separator)))
+
+			// Skip if beyond max depth
+			if depth > 0 && currentDepth > depth {
+				if d.IsDir() {
+					return fs.SkipDir
+				}
 				return nil
 			}
 
@@ -238,17 +261,17 @@ func printFile(f FileInfo) {
 	case "path":
 		fmt.Println(f.Path)
 	case "size":
-		if readableSize {
+		if sizeFormat == "human" {
 			fmt.Printf("%10s  %s\n", formatSize(f.Size), f.Path)
 		} else {
 			fmt.Printf("%10d  %s\n", f.Size, f.Path)
 		}
-	case "detailed":
+	case "long":
 		typeChar := "-"
 		if f.IsDir {
 			typeChar = "d"
 		}
-		if readableSize {
+		if sizeFormat == "human" {
 			fmt.Printf("%s%s  %10s  %s  %s\n",
 				typeChar,
 				f.Mode.Perm().String(),
